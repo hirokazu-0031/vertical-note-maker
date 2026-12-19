@@ -1,2 +1,13 @@
-# vertical-note-maker
-B5 horizontal print-ready vertical-writing worksheet maker
+# 縦書きノート用プリント自動作成メーカー
+
+B5横の用紙に印刷できる、縦書きプリント作成ツールです。文章・タイトル・作者名を入力し、組版やフォントを調整して印刷できます。
+
+## 使い方
+
+`index.html` をブラウザーで開くか、公開サイトにアクセスしてください。設定はブラウザーのローカルストレージに保存されます。フォントの読み込みにはインターネット接続が必要です。
+
+## 公開サイト
+
+GitHub Pages を有効にすると、次のURLで公開できます。
+
+https://hirokazu-0031.github.io/vertical-note-maker/

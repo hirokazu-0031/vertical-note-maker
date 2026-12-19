@@ -1,0 +1,2719 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>縦書きノート用プリント自動作成メーカー（B5横・自由文章・自動組版）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Noto+Sans+JP:wght@300;400;500;700;900&family=Noto+Serif+JP:wght@300;400;500;700;900&family=Shippori+Mincho:wght@400;500;700;800&family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  @page {
+    size: 257mm 182mm;
+    margin: 0mm;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  :root {
+    --font-family: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif;
+    --font-weight: 400;
+    --font-size: 13pt;
+    --line-gap: 6mm;
+    --char-spacing: 0.04em;
+    --pad-x: 15mm;
+    --pad-y: 12mm;
+
+    --poem-font-family: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif;
+    --poem-font-weight: 400;
+    --poem-size-scale: 1;
+    --poem-char-spacing: 0.04em;
+    --poem-indent: 2em;
+    --poem-line-gap: 0mm;
+    --poem-gap-before: 4mm;
+    --poem-gap-after: 4mm;
+
+    --title-size: 20pt;
+    --title-indent: 1em;
+    --title-gap: 8mm;
+    --title-pos-right: 8mm;
+    --title-pos-top: 12mm;
+
+    --author-font-family: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif;
+    --author-font-weight: 400;
+    --author-size-scale: 1.04;
+    --author-char-spacing: 0.08em;
+    --author-bottom-gap: 0em;
+
+    /* UI Theme Tokens (Dark Studio with Purple & Blue Accents) */
+    --ui-bg: #0f1117;
+    --ui-surface: #171a24;
+    --ui-surface-2: #212536;
+    --ui-border: rgba(139, 92, 246, 0.14);
+    --ui-border-strong: rgba(139, 92, 246, 0.28);
+    --ui-text: #f3f4f6;
+    --ui-text-muted: #9ca3af;
+    --ui-accent: #8b5cf6;
+    --ui-accent-hover: #7c3aed;
+    --ui-primary: #3b82f6;
+    --ui-primary-hover: #2563eb;
+    --ui-sidebar-w: 420px;
+    --ui-scale: 1;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #d8dce3;
+    font-family: var(--font-family);
+    color: #111;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* ===== Modern Studio Layout ===== */
+  .app-shell {
+    display: flex;
+    min-height: 100vh;
+    width: 100%;
+  }
+
+  /* Left & Right Sidebars (no-print) - Crisp vector zoom + GPU slide */
+  .sidebar.no-print {
+    height: calc(100vh / var(--ui-scale));
+    position: fixed;
+    top: 0;
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    display: flex;
+    flex-direction: column;
+    z-index: 100;
+    zoom: var(--ui-scale);
+    transform: translate3d(0, 0, 0);
+    transition:
+      transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.28s ease;
+    will-change: transform;
+  }
+
+  .sidebar-main.no-print {
+    left: 0;
+    border-right: 1px solid var(--ui-border);
+    box-shadow: 6px 0 28px rgba(0, 0, 0, 0.30);
+    width: 460px;
+    transform-origin: top left;
+  }
+
+  .app-shell.panel-collapsed .sidebar-main.no-print {
+    transform: translate3d(calc(-100% - 24px), 0, 0);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Preview area smoothly adjusts left padding so it never gets covered when the panel is open */
+  .preview-area {
+    padding-left: calc(460px * var(--ui-scale) + 24px) !important;
+    padding-right: 24px !important;
+    transition:
+      padding-left 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .app-shell.panel-collapsed .preview-area {
+    padding-left: 24px !important;
+  }
+
+  .app-shell.panel-collapsed .floating-open-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .floating-open-btn {
+    display: none;
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    z-index: 120;
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    border: 1px solid var(--ui-border-strong);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-family: "Noto Sans JP", sans-serif;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  }
+
+  .floating-open-btn:hover {
+    background: var(--ui-surface-2);
+  }
+
+
+  /* Sidebar Header */
+  .sb-header {
+    padding: 14px 16px 12px 16px;
+    border-bottom: 1px solid var(--ui-border);
+    background: var(--ui-surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .sb-brand {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .sb-title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sb-subtitle {
+    font-size: 12px;
+    color: var(--ui-text-muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .page-badge {
+    background: rgba(59, 130, 246, 0.16);
+    color: #93c5fd;
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .icon-btn {
+    background: var(--ui-surface-2);
+    color: var(--ui-text-muted);
+    border: 1px solid var(--ui-border);
+    border-radius: 9px;
+    padding: 8px 13px;
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+
+
+  .icon-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  .icon-btn:hover {
+    color: #fff;
+    border-color: var(--ui-border-strong);
+    background: #2f3344;
+  }
+
+  /* Quick Action Bar */
+  .sb-actions-top {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ui-border);
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 8px;
+    background: #161820;
+  }
+
+  .btn {
+    border: none;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+
+  .btn-primary {
+    background: var(--ui-primary);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--ui-primary-hover); }
+
+  .btn-accent {
+    background: var(--ui-accent);
+    color: #ffffff;
+  }
+  .btn-accent:hover { background: var(--ui-accent-hover); color: #fff; }
+
+  .btn-ghost {
+    background: var(--ui-surface-2);
+    color: #e5e7eb;
+    border: 1px solid var(--ui-border);
+  }
+  .btn-ghost:hover { background: #2f3344; color: #fff; }
+
+  .btn-sm {
+    padding: 9px 12px;
+    font-size: 13px;
+    border-radius: 9px;
+  }
+
+  /* Tabs */
+  .sb-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--ui-border);
+    background: var(--ui-bg);
+  }
+
+  .tab-btn {
+    background: transparent;
+    color: var(--ui-text-muted);
+    border: 1px solid transparent;
+    border-radius: 9px;
+    padding: 10px 4px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    text-align: center;
+  }
+
+  .tab-btn:hover {
+    color: #fff;
+    background: var(--ui-surface);
+  }
+
+  .tab-btn.active {
+    background: var(--ui-surface-2);
+    color: #fff;
+    border-color: var(--ui-border-strong);
+    box-shadow: inset 0 -2px 0 #8b5cf6;
+  }
+
+  /* Scrollable Tab Content */
+  .sb-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 16px 20px 16px;
+  }
+
+  .sb-body::-webkit-scrollbar {
+    width: 6px;
+  }
+  .sb-body::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .sb-body::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 999px;
+  }
+
+  .sidebar-main .tab-pane {
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .sidebar-main .tab-pane.active {
+    display: flex;
+  }
+
+  /* Cards inside tabs */
+  .card {
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-border);
+    border-radius: 14px;
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #d1d5db;
+    letter-spacing: 0.03em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .card-tag {
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(59, 130, 246, 0.15);
+    color: #93c5fd;
+    font-weight: 600;
+  }
+
+  .card-tag.tag-poem { background: rgba(59, 130, 246, 0.18); color: #93c5fd; }
+  .card-tag.tag-title { background: rgba(139, 92, 246, 0.18); color: #c4b5fd; }
+  .card-tag.tag-author { background: rgba(139, 92, 246, 0.18); color: #c4b5fd; }
+  .card-tag.tag-page { background: rgba(59, 130, 246, 0.18); color: #93c5fd; }
+
+  /* Textarea */
+  textarea#sourceText {
+    width: 100%;
+    height: 290px;
+    background: #101217;
+    color: #f9fafb;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", sans-serif;
+    font-size: 12.5px;
+    line-height: 1.65;
+    resize: vertical;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  textarea#sourceText:focus {
+    border-color: var(--ui-primary);
+  }
+
+  .syntax-tip {
+    font-size: 11px;
+    color: var(--ui-text-muted);
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px dashed var(--ui-border-strong);
+    border-radius: 8px;
+    padding: 8px 10px;
+    line-height: 1.6;
+  }
+
+  .syntax-tip code {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 11px;
+  }
+
+  .row-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  /* Control Rows */
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .field-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .field label {
+    font-size: 12.5px;
+    color: #d1d5db;
+    font-weight: 500;
+  }
+
+  .val {
+    font-size: 12px;
+    font-weight: 700;
+    color: #93c5fd;
+    font-variant-numeric: tabular-nums;
+    background: rgba(59, 130, 246, 0.12);
+    padding: 3px 9px;
+    border-radius: 6px;
+    min-width: 60px;
+    text-align: center;
+  }
+
+  select,
+  input[type="text"],
+  input[type="number"] {
+    width: 100%;
+    background: #101217;
+    color: #f9fafb;
+    border: 1px solid var(--ui-border-strong);
+    border-radius: 9px;
+    padding: 9px 12px;
+    font-family: inherit;
+    font-size: 13.5px;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+
+  select:focus,
+  input[type="text"]:focus {
+    border-color: var(--ui-primary);
+  }
+
+  /* Styled Range Slider */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: #2c3140;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #8b5cf6;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.12);
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .tick-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--ui-text-muted);
+    padding: 0 2px;
+  }
+
+
+  /* Dragging state: crisp tracking without jitter */
+  .app-shell.ui-scaling .sidebar.no-print,
+  .app-shell.ui-scaling .preview-area {
+    transition: none !important;
+  }
+
+  /* Independent Floating UI Scale Dock (never moves with panels!) */
+  .ui-scale-dock.no-print {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 200;
+    background: rgba(15, 17, 23, 0.88);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(139, 92, 246, 0.38);
+    border-radius: 999px;
+    padding: 7px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+    font-family: "Noto Sans JP", sans-serif;
+    color: var(--ui-text);
+    transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  }
+  .ui-scale-dock.no-print:hover {
+    border-color: rgba(139, 92, 246, 0.65);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48), 0 0 14px rgba(139, 92, 246, 0.22);
+  }
+  .ui-scale-dock label {
+    font-size: 11.5px;
+    color: #d1d5db;
+    white-space: nowrap;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .ui-scale-dock input[type="range"] {
+    width: 120px;
+    height: 5px;
+  }
+  .ui-scale-dock .scale-val {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #c4b5fd;
+    background: rgba(139, 92, 246, 0.18);
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    padding: 2px 8px;
+    border-radius: 999px;
+    min-width: 48px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-scale-btns {
+    display: flex;
+    gap: 4px;
+  }
+  .scale-preset-btn {
+    background: var(--ui-surface-2);
+    color: #cbd5e1;
+    border: 1px solid var(--ui-border);
+    border-radius: 999px;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .scale-preset-btn:hover {
+    color: #fff;
+    border-color: rgba(139, 92, 246, 0.6);
+    background: #2f3344;
+    transform: translateY(-1px);
+  }
+  .scale-preset-btn.active {
+    background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+    color: #fff;
+    border-color: transparent;
+  }
+
+  /* Sidebar Footer */
+  .sb-footer {
+    padding: 12px 16px;
+    border-top: 1px solid var(--ui-border);
+    background: var(--ui-surface);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sb-footer-hint {
+    font-size: 10.5px;
+    color: var(--ui-text-muted);
+    text-align: center;
+    line-height: 1.4;
+  }
+
+  /* Right Preview Workspace */
+  .preview-area {
+    flex: 1;
+    padding: 24px 20px 48px 20px;
+    overflow-x: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  #pagesContainer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .page {
+    width: 257mm;
+    height: 182mm;
+    background: #fff;
+    padding: var(--pad-y) var(--pad-x) calc(var(--pad-y) + 2mm) var(--pad-x);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.14), 0 1px 4px rgba(0, 0, 0, 0.08);
+    border-radius: 2px;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .content {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: var(--line-gap);
+  }
+
+  .col {
+    writing-mode: vertical-rl;
+    -webkit-writing-mode: vertical-rl;
+    text-orientation: upright;
+    font-family: var(--font-family);
+    font-size: var(--font-size);
+    font-weight: var(--font-weight);
+    line-height: 1;
+    letter-spacing: var(--char-spacing);
+    height: 100%;
+    word-break: normal;
+  }
+
+  .col.doc-title {
+    font-size: var(--title-size);
+    font-weight: 700;
+    padding-top: var(--title-indent);
+    margin-left: var(--title-gap);
+    letter-spacing: 0.12em;
+    white-space: nowrap;
+    line-height: 1;
+    height: auto;
+    z-index: 10;
+  }
+
+  .col.doc-title.free-pos {
+    position: absolute;
+    padding-top: 0;
+    margin-left: 0;
+    right: var(--title-pos-right);
+    top: var(--title-pos-top);
+  }
+
+  .col.sec-title {
+    font-size: var(--title-size);
+    font-weight: 700;
+    padding-top: var(--title-indent);
+    margin-right: var(--title-gap);
+    margin-left: var(--title-gap);
+    letter-spacing: 0.12em;
+    white-space: nowrap;
+    line-height: 1;
+  }
+
+  .col.poem {
+    font-family: var(--poem-font-family);
+    font-weight: var(--poem-font-weight);
+    font-size: calc(var(--font-size) * var(--poem-size-scale));
+    letter-spacing: var(--poem-char-spacing);
+    padding-top: var(--poem-indent);
+  }
+
+  .col.poem-start {
+    margin-right: var(--poem-gap-before);
+  }
+
+  .col.poem-mid {
+    margin-left: var(--poem-line-gap);
+  }
+
+  .col.poem-end {
+    margin-left: var(--poem-gap-after);
+  }
+
+  .col.author {
+    font-family: var(--author-font-family);
+    font-weight: var(--author-font-weight);
+    font-size: calc(var(--font-size) * var(--author-size-scale));
+    letter-spacing: var(--author-char-spacing);
+    text-align: right;
+    padding-bottom: var(--author-bottom-gap);
+  }
+
+  .page-num {
+    position: absolute;
+    bottom: 4mm;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: sans-serif;
+    font-size: 8.5pt;
+    color: #666;
+  }
+
+  /* 印刷時：サイドバー等を完全に消し、B5横で出力 */
+  @media print {
+    html, body {
+      width: 255mm !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #fff !important;
+    }
+    .app-shell {
+      display: block !important;
+    }
+    .no-print,
+    .floating-open-btn {
+      display: none !important;
+    }
+    .preview-area {
+      padding: 0 !important;
+      display: block !important;
+      overflow: visible !important;
+    }
+    #pagesContainer {
+      padding: 0 !important;
+      gap: 0 !important;
+      display: block !important;
+    }
+    .page {
+      margin: 0 !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+      width: 255mm !important;
+      height: 174mm !important;
+      max-height: 174mm !important;
+      overflow: hidden !important;
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+      page-break-after: auto !important;
+      break-after: auto !important;
+    }
+    .page + .page {
+      page-break-before: always !important;
+      break-before: page !important;
+    }
+  }
+
+  /* Light Theme Override */
+  body.theme-light {
+    --ui-bg: #f4f5f7;
+    --ui-surface: #ffffff;
+    --ui-surface-2: #e9ecf1;
+    --ui-border: rgba(15, 23, 42, 0.12);
+    --ui-border-strong: rgba(15, 23, 42, 0.24);
+    --ui-text: #111827;
+    --ui-text-muted: #64748b;
+    background: #d9dde5;
+  }
+  body.theme-light .sb-title,
+  body.theme-light .icon-btn:hover,
+  body.theme-light .tab-btn:hover,
+  body.theme-light .tab-btn.active,
+  body.theme-light .btn-ghost:hover,
+  body.theme-light .scale-preset-btn:hover {
+    color: #111827;
+  }
+  body.theme-light .card-title,
+  body.theme-light .field label {
+    color: #334155;
+  }
+  body.theme-light .sb-actions-top {
+    background: #eef0f4;
+  }
+  body.theme-light textarea#sourceText,
+  body.theme-light select,
+  body.theme-light input[type="text"],
+  body.theme-light input[type="number"] {
+    background: #f8fafc;
+    color: #0f172a;
+  }
+  body.theme-light .syntax-tip code {
+    background: rgba(15, 23, 42, 0.08);
+    color: #0f172a;
+  }
+  body.theme-light .ui-scale-dock.no-print {
+    background: rgba(255, 255, 255, 0.92);
+    color: #0f172a;
+    border-color: rgba(99, 102, 241, 0.35);
+  }
+  body.theme-light .ui-scale-dock label {
+    color: #334155;
+  }
+  body.theme-light .scale-preset-btn {
+    color: #334155;
+  }
+  body.theme-light .btn-ghost {
+    color: #1e293b;
+  }
+  body.theme-light .val {
+    color: #1d4ed8;
+    background: rgba(59, 130, 246, 0.12);
+  }
+  body.theme-light input[type="range"] {
+    background: #cbd5e1;
+  }
+  body.theme-light .mini-tb-btn {
+    background: #e2e8f0;
+    color: #0f172a;
+  }
+  body.theme-light .mini-tb-btn:hover {
+    background: #cbd5e1;
+  }
+  body.theme-light .mini-tb-btn code {
+    color: #4338ca;
+  }
+
+  /* Dynamic Sidebar Width */
+  :root {
+    --panel-w: 460px;
+    --preview-zoom: 1;
+  }
+  .sidebar-main.no-print {
+    width: var(--panel-w) !important;
+  }
+  .preview-area {
+    padding-left: calc(var(--panel-w) * var(--ui-scale) + 24px) !important;
+  }
+  .app-shell.panel-collapsed .preview-area {
+    padding-left: 24px !important;
+  }
+
+  /* Sidebar Resize Handle */
+  .sidebar-resizer {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    width: 8px;
+    height: 100%;
+    cursor: ew-resize;
+    z-index: 150;
+    background: transparent;
+    transition: background 0.15s ease;
+  }
+  .sidebar-resizer:hover,
+  .sidebar-resizer.dragging {
+    background: rgba(139, 92, 246, 0.55);
+  }
+
+  /* Mini Toolbar above textarea */
+  .mini-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 6px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--ui-border);
+    border-radius: 9px;
+  }
+  .mini-tb-btn {
+    background: var(--ui-surface-2);
+    color: var(--ui-text);
+    border: 1px solid var(--ui-border-strong);
+    border-radius: 7px;
+    padding: 5px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.12s ease;
+  }
+  .mini-tb-btn:hover {
+    background: #2f3344;
+    border-color: var(--ui-accent);
+  }
+  .mini-tb-btn code {
+    color: #a78bfa;
+    font-family: monospace;
+    font-weight: 700;
+    margin-right: 3px;
+  }
+
+  /* Header actions group */
+  .sb-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Preset / JSON row */
+  .preset-io-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .autosave-badge {
+    font-size: 10.5px;
+    color: #34d399;
+    font-weight: 600;
+    margin-left: 6px;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+  .autosave-badge.show {
+    opacity: 1;
+  }
+
+  /* Preview Zoom Wrapper */
+  #pagesContainer {
+    transform: scale(var(--preview-zoom));
+    transform-origin: top center;
+    transition: transform 0.12s ease;
+  }
+  .app-shell.ui-scaling #pagesContainer,
+  .app-shell.panel-resizing .sidebar.no-print,
+  .app-shell.panel-resizing .preview-area {
+    transition: none !important;
+  }
+
+  /* Floating Dock divider */
+  .dock-sep {
+    width: 1px;
+    height: 18px;
+    background: var(--ui-border-strong);
+    margin: 0 2px;
+  }
+
+  /* Draggable Free-Pos Title cue */
+  .col.doc-title.free-pos {
+    cursor: move;
+    user-select: none;
+  }
+  .col.doc-title.free-pos:hover {
+    outline: 1.5px dashed rgba(139, 92, 246, 0.7);
+    outline-offset: 4px;
+    border-radius: 3px;
+  }
+  .col.doc-title.free-pos.dragging {
+    outline: 2px solid #8b5cf6;
+    outline-offset: 4px;
+    opacity: 0.9;
+  }
+
+  @media print {
+    #pagesContainer {
+      transform: none !important;
+    }
+    .col.doc-title.free-pos:hover,
+    .col.doc-title.free-pos.dragging {
+      outline: none !important;
+    }
+  }
+
+
+  /* Toggle Switch for Auto-save */
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12.5px;
+    color: var(--ui-text);
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+    flex-shrink: 0;
+  }
+  .toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+  .toggle-slider {
+    position: absolute;
+    inset: 0;
+    background: #3b4052;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+    border: 1px solid var(--ui-border-strong);
+  }
+  .toggle-slider::before {
+    content: "";
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    left: 2px;
+    top: 2px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 0.2s ease;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  }
+  .toggle-switch input:checked + .toggle-slider {
+    background: #8b5cf6;
+    border-color: #a78bfa;
+  }
+  .toggle-switch input:checked + .toggle-slider::before {
+    transform: translateX(20px);
+  }
+  body.theme-light .toggle-slider {
+    background: #cbd5e1;
+  }
+
+
+  .btn-danger-ghost {
+    background: rgba(239, 68, 68, 0.12);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+  }
+  .btn-danger-ghost:hover {
+    background: rgba(239, 68, 68, 0.24);
+    color: #fff;
+    border-color: rgba(239, 68, 68, 0.6);
+  }
+  body.theme-light .btn-danger-ghost {
+    background: #fef2f2;
+    color: #b91c1c;
+    border-color: #fecaca;
+  }
+  body.theme-light .btn-danger-ghost:hover {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+
+</style>
+</head>
+<body>
+
+<div class="app-shell" id="appShell">
+  <!-- パネルとは独立したUIサイズ＆プレビューズーム調整ドック（中央下固定） -->
+  <div class="ui-scale-dock no-print" id="uiScaleDock">
+    <label for="uiScaleRange">UI</label>
+    <input id="uiScaleRange" type="range" min="0.7" max="1.4" step="0.01" value="1" style="width:82px;">
+    <span class="scale-val" id="uiScaleVal">100%</span>
+    <div class="ui-scale-btns">
+      <button type="button" class="scale-preset-btn" data-scale="0.85">小</button>
+      <button type="button" class="scale-preset-btn" data-scale="1">中</button>
+      <button type="button" class="scale-preset-btn" data-scale="1.2">大</button>
+    </div>
+    <div class="dock-sep"></div>
+    <label for="previewZoomRange">紙</label>
+    <input id="previewZoomRange" type="range" min="0.4" max="1.5" step="0.02" value="1" style="width:82px;">
+    <span class="scale-val" id="previewZoomVal">100%</span>
+    <button type="button" class="scale-preset-btn" id="fitPreviewBtn" title="画面幅に収める">画面に合わせる</button>
+  </div>
+
+  <button type="button" class="floating-open-btn no-print" id="openPanelBtn">☰ パネルを表示</button>
+
+  <!-- 統合サイドパネル（1枚・大きめ・5タブ） -->
+  <aside class="sidebar sidebar-main no-print">
+    <div class="sidebar-resizer" id="sidebarResizer" title="ドラッグしてパネル幅を変更"></div>
+    <div class="sb-header">
+      <div class="sb-brand">
+        <div class="sb-title">縦書きプリントメーカー<span class="autosave-badge" id="autosaveBadge">✓ 保存済</span></div>
+        <div class="sb-subtitle">
+          <span>B5横 / 自動組版</span>
+          <span class="page-badge" id="totalPagesBadge">全 1 ページ</span>
+        </div>
+      </div>
+      <div class="sb-header-actions">
+        <button type="button" class="icon-btn" id="undoBtn" title="元に戻す (Ctrl+Z)" disabled>↩</button>
+        <button type="button" class="icon-btn" id="redoBtn" title="やり直す (Ctrl+Y)" disabled>↪</button>
+        <button type="button" class="icon-btn" id="themeToggleBtn" title="ライト／ダーク切り替え">☀️</button>
+        <button type="button" class="icon-btn" id="togglePanelBtn" title="パネルを隠す">◀ 隠す</button>
+      </div>
+    </div>
+
+    <div class="sb-actions-top">
+      <button type="button" class="btn btn-accent btn-sm" id="utamonogatariPresetBtn">✨ 歌物語</button>
+      <button type="button" class="btn btn-accent btn-sm" id="manyoshuPresetBtn" style="background:#2563eb;color:#fff;">📜 和歌集</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="resetBtn">初期値</button>
+    </div>
+
+    <div class="sb-tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="tab-text">文章</button>
+      <button type="button" class="tab-btn" data-tab="tab-page">ページ</button>
+      <button type="button" class="tab-btn" data-tab="tab-title">題名</button>
+      <button type="button" class="tab-btn" data-tab="tab-body">本文</button>
+      <button type="button" class="tab-btn" data-tab="tab-poem">歌・作者</button>
+    </div>
+
+    <div class="sb-body">
+      <div class="tab-pane active" id="tab-text">
+        <div class="card">
+          <div class="card-title">
+            <span>本文の入力</span>
+            <span class="card-tag">改行で1行</span>
+          </div>
+          <div class="mini-toolbar" aria-label="記法挿入ツールバー">
+            <button type="button" class="mini-tb-btn" data-prefix="# " title="1ページ目の題名"><code>#</code>題名</button>
+            <button type="button" class="mini-tb-btn" data-prefix="## " title="途中の見出し"><code>##</code>見出し</button>
+            <button type="button" class="mini-tb-btn" data-prefix="> " title="和歌・詩・引用"><code>&gt;</code>歌・引用</button>
+            <button type="button" class="mini-tb-btn" data-prefix="@ " title="作者名（下揃え）"><code>@</code>作者</button>
+            <button type="button" class="mini-tb-btn" data-action="blank" title="空白行を挿入">＋空行</button>
+          </div>
+          <textarea id="sourceText" placeholder="ここに好きな文章を貼り付けてください。"></textarea>
+          <div class="row-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="applyTextBtn" style="flex:1;">プリントに反映</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="clearTextBtn">クリア</button>
+          </div>
+        </div>
+
+        <div class="syntax-tip">
+          <strong>簡単な記法ヒント</strong><br>
+          ・題名（1ページ目）：行頭に <code># </code> を付ける（題名欄にも自動反映）<br>
+          ・途中の見出し／題名：行頭に <code>## </code> を付ける（文章の途中に挿入）<br>
+          ・和歌・詩・引用：行頭に <code>&gt; </code> を付ける（字下げ＆別フォント）<br>
+          ・作者名：行頭に <code>@ </code> を付ける（縦書きの一番下に配置）<br>
+          ・空白行：何も書かずに改行
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>保存</span>
+            <span class="card-tag" id="autosaveTag">自動保存OFF</span>
+          </div>
+          <label class="switch-row" for="autosaveToggle">
+            <span>自動保存（次回起動時に復元）</span>
+            <span class="toggle-switch">
+              <input type="checkbox" id="autosaveToggle">
+              <span class="toggle-slider"></span>
+            </span>
+          </label>
+          <button type="button" class="btn btn-primary btn-sm" id="saveMyPresetBtn" style="width:100%;">💾 保存する</button>
+          <button type="button" class="btn btn-danger-ghost btn-sm" id="fullResetBtn" style="width:100%;">🗑️ 全リセット（最初の状態に戻す）</button>
+        </div>
+      </div>
+      <div class="tab-pane" id="tab-page">
+        <div class="card">
+          <div class="card-title">
+            <span>ページ組版</span>
+            <span class="card-tag tag-page">自動改ページ</span>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="linesPerPageRange">1ページの行数</label>
+              <span class="val" id="linesPerPageVal">10行</span>
+            </div>
+            <input id="linesPerPageRange" type="range" min="4" max="20" step="1" value="10">
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <label for="autoWrapSelect">自動折り返し</label>
+              <select id="autoWrapSelect">
+                <option value="on" selected>自動で分ける</option>
+                <option value="off">改行そのまま</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pageNumCheck">ページ番号</label>
+              <select id="pageNumCheck">
+                <option value="block" selected>表示する</option>
+                <option value="none">非表示</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="maxCharsRange">1行の最大文字数</label>
+              <span class="val" id="maxCharsVal">28字</span>
+            </div>
+            <input id="maxCharsRange" type="range" min="15" max="50" step="1" value="28">
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>行の揃え位置</span>
+            <span class="card-tag tag-page">5段階スナップ</span>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="allPagesAlignRange">全ページ（最後以外）</label>
+              <span class="val" id="allPagesAlignVal">右 (100%)</span>
+            </div>
+            <input id="allPagesAlignRange" type="range" min="0" max="100" step="1" value="100" list="alignTicks">
+            <div class="tick-labels"><span>左</span><span>中央</span><span>右</span></div>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="lastPageAlignRange">最後のページ優先</label>
+              <span class="val" id="lastPageAlignVal">右 (100%)</span>
+            </div>
+            <input id="lastPageAlignRange" type="range" min="0" max="100" step="1" value="100" list="alignTicks">
+            <div class="tick-labels"><span>左</span><span>中央</span><span>右</span></div>
+          </div>
+          <datalist id="alignTicks">
+            <option value="0"></option>
+            <option value="25"></option>
+            <option value="50"></option>
+            <option value="75"></option>
+            <option value="100"></option>
+          </datalist>
+        </div>
+      </div>
+      
+      <div class="tab-pane" id="tab-title">
+        <div class="card">
+          <div class="card-title">
+            <span>タイトルの基本</span>
+            <span class="card-tag tag-title">1ページ目</span>
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <label for="titleShowSelect">表示</label>
+              <select id="titleShowSelect">
+                <option value="block" selected>表示する</option>
+                <option value="none">非表示</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="titleModeSelect">配置モード</label>
+              <select id="titleModeSelect">
+                <option value="flow">本文の右隣</option>
+                <option value="free" selected>自由配置</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="titleTextInput">タイトル文言</label>
+            <input id="titleTextInput" type="text" value="" placeholder="（# タイトル で自動反映）">
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <label for="titleFontSelect">フォント</label>
+              <select id="titleFontSelect">
+                <option value="same">本文と同じ</option>
+                <option value='"Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif'>明朝体</option>
+                <option value='"Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif'>しっぽり明朝</option>
+                <option value='"Klee One", "Hiragino Maru Gothic ProN", cursive, sans-serif'>教科書風</option>
+                <option value='"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif'>ゴシック体</option>
+                <option value='"Zen Maru Gothic", "Hiragino Maru Gothic ProN", sans-serif'>丸ゴシック体</option>
+                <option value='"HGSGyoshotai", "HG正楷書体-PRO", "Shippori Mincho", serif'>行書体 / 楷書体</option>
+                <option value='"Yu Mincho", "YuMincho", serif'>游明朝</option>
+                <option value='"Yu Gothic", "Meiryo", sans-serif'>游ゴシック</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="titleWeightSelect">太さ</label>
+              <select id="titleWeightSelect">
+                <option value="same">本文と同じ</option>
+                <option value="300">細め</option>
+                <option value="400">標準</option>
+                <option value="500">やや太字</option>
+                <option value="700" selected>太字</option>
+                <option value="900">極太</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="titleSizeRange">サイズ</label>
+              <span class="val" id="titleSizeVal">20.0pt</span>
+            </div>
+            <input id="titleSizeRange" type="range" min="8" max="60" step="0.5" value="20">
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>位置・余白の調整</span>
+            <span class="card-tag tag-title">自由配置 / 標準</span>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="titlePosRightRange">右端からの位置（自由配置）</label>
+              <span class="val" id="titlePosRightVal">8.0mm</span>
+            </div>
+            <input id="titlePosRightRange" type="range" min="0" max="240" step="0.5" value="8">
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="titlePosTopRange">上端からの位置（自由配置）</label>
+              <span class="val" id="titlePosTopVal">12.0mm</span>
+            </div>
+            <input id="titlePosTopRange" type="range" min="0" max="150" step="0.5" value="12">
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="titleIndentRange">字下げ（標準時・見出し）</label>
+              <span class="val" id="titleIndentVal">1.00字</span>
+            </div>
+            <input id="titleIndentRange" type="range" min="0" max="16" step="0.25" value="1">
+            <div class="tick-labels"><span id="titleTopTotalInfo" style="color:#c4b5fd;">紙の上端から: 約 19.1mm（余白12.0 + 字下げ7.1）</span></div>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="titleGapRange">本文との間隔（標準時）</label>
+              <span class="val" id="titleGapVal">8.0mm</span>
+            </div>
+            <input id="titleGapRange" type="range" min="-10" max="60" step="0.5" value="8">
+          </div>
+        </div>
+      </div>
+      
+      <div class="tab-pane" id="tab-body">
+        <div class="card">
+          <div class="card-title"><span>書体・サイズ</span></div>
+          <div class="two-col">
+            <div class="field">
+              <label for="fontSelect">本文フォント</label>
+              <select id="fontSelect">
+                <option value='"Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif'>明朝体</option>
+                <option value='"Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif'>しっぽり明朝</option>
+                <option value='"Klee One", "Hiragino Maru Gothic ProN", cursive, sans-serif'>教科書風</option>
+                <option value='"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif'>ゴシック体</option>
+                <option value='"Zen Maru Gothic", "Hiragino Maru Gothic ProN", sans-serif'>丸ゴシック体</option>
+                <option value='"Yu Mincho", "YuMincho", serif'>游明朝</option>
+                <option value='"Yu Gothic", "Meiryo", sans-serif'>游ゴシック</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="weightSelect">太さ</label>
+              <select id="weightSelect">
+                <option value="300">細め</option>
+                <option value="400">標準</option>
+                <option value="500">やや太字</option>
+                <option value="700" selected>太字</option>
+                <option value="900">極太</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="sizeRange">文字サイズ</label>
+              <span class="val" id="sizeVal">13.00pt</span>
+            </div>
+            <input id="sizeRange" type="range" min="6" max="32" step="0.25" value="13">
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>間隔・余白</span></div>
+          <div class="field">
+            <div class="field-row">
+              <label for="gapRange">行と行の間隔</label>
+              <span class="val" id="gapVal">6.00mm</span>
+            </div>
+            <input id="gapRange" type="range" min="-2" max="40" step="0.25" value="6">
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="charRange">文字の間隔（本文のみ）</label>
+              <span class="val" id="charVal">0.04em</span>
+            </div>
+            <input id="charRange" type="range" min="-0.15" max="0.80" step="0.01" value="0.04">
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="padYRange">上下の余白（本文の基準）</label>
+              <span class="val" id="padYVal">12.0mm</span>
+            </div>
+            <input id="padYRange" type="range" min="0" max="50" step="0.5" value="12">
+            <div class="tick-labels"><span id="bodyTopTotalInfo" style="color:#9ca3af;">歌: 約21.2mm / 見出し: 約19.1mm（＋字下げ）</span></div>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="padXRange">左右の余白（本文の基準）</label>
+              <span class="val" id="padXVal">15.0mm</span>
+            </div>
+            <input id="padXRange" type="range" min="0" max="50" step="0.5" value="15">
+            <div class="tick-labels"><span style="color:#9ca3af;">※歌・作者・見出しにもこの余白＋各字下げが適用</span></div>
+          </div>
+        </div>
+      </div>
+      
+      <div class="tab-pane" id="tab-poem">
+        <div class="card">
+          <div class="card-title">
+            <span>和歌・詩・引用行</span>
+            <span class="card-tag tag-poem">先頭に &gt;</span>
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <label for="poemFontSelect">フォント</label>
+              <select id="poemFontSelect">
+                <option value="same">本文と同じ</option>
+                <option value='"Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif'>明朝体</option>
+                <option value='"Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif'>しっぽり明朝</option>
+                <option value='"Klee One", "Hiragino Maru Gothic ProN", cursive, sans-serif'>教科書風</option>
+                <option value='"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif'>ゴシック体</option>
+                <option value='"Zen Maru Gothic", "Hiragino Maru Gothic ProN", sans-serif'>丸ゴシック体</option>
+                <option value='"HGSGyoshotai", "HG正楷書体-PRO", "Shippori Mincho", serif'>行書体 / 楷書体</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="poemWeightSelect">太さ</label>
+              <select id="poemWeightSelect">
+                <option value="same">本文と同じ</option>
+                <option value="300">細め</option>
+                <option value="400">標準</option>
+                <option value="500">やや太字</option>
+                <option value="700">太字</option>
+                <option value="900">極太</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="poemSizeRange">サイズ倍率</label>
+              <span class="val" id="poemSizeVal">100%</span>
+            </div>
+            <input id="poemSizeRange" type="range" min="0.6" max="1.6" step="0.02" value="1.00">
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="poemCharRange">文字間隔</label>
+              <span class="val" id="poemCharVal">0.04em</span>
+            </div>
+            <input id="poemCharRange" type="range" min="-0.15" max="0.80" step="0.01" value="0.04">
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="poemIndentRange">字下げ</label>
+              <span class="val" id="poemIndentVal">2.00字</span>
+            </div>
+            <input id="poemIndentRange" type="range" min="0" max="12" step="0.25" value="2">
+            <div class="tick-labels"><span id="poemTopTotalInfo" style="color:#93c5fd;">紙の上端から: 約 21.2mm（余白12.0 + 字下げ9.2）</span></div>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="poemLineGapRange">歌の折り返し間隔</label>
+              <span class="val" id="poemLineGapVal">0.00mm</span>
+            </div>
+            <input id="poemLineGapRange" type="range" min="-5" max="60" step="0.5" value="6">
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <div class="field-row">
+                <label for="poemGapBeforeRange">前余白</label>
+                <span class="val" id="poemGapBeforeVal" style="min-width:44px;">4.00mm</span>
+              </div>
+              <input id="poemGapBeforeRange" type="range" min="-5" max="40" step="0.25" value="4">
+            </div>
+            <div class="field">
+              <div class="field-row">
+                <label for="poemGapAfterRange">後余白</label>
+                <span class="val" id="poemGapAfterVal" style="min-width:44px;">4.00mm</span>
+              </div>
+              <input id="poemGapAfterRange" type="range" min="-5" max="40" step="0.25" value="4">
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>作者名（下揃え）</span>
+            <span class="card-tag tag-author">先頭に @</span>
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <label for="authorFontSelect">フォント</label>
+              <select id="authorFontSelect">
+                <option value="same">本文と同じ</option>
+                <option value='"Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif'>明朝体</option>
+                <option value='"Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif'>しっぽり明朝</option>
+                <option value='"Klee One", "Hiragino Maru Gothic ProN", cursive, sans-serif'>教科書風</option>
+                <option value='"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif'>ゴシック体</option>
+                <option value='"Zen Maru Gothic", "Hiragino Maru Gothic ProN", sans-serif'>丸ゴシック体</option>
+                <option value='"HGSGyoshotai", "HG正楷書体-PRO", "Shippori Mincho", serif'>行書体 / 楷書体</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="authorWeightSelect">太さ</label>
+              <select id="authorWeightSelect">
+                <option value="same">本文と同じ</option>
+                <option value="300">細め</option>
+                <option value="400">標準</option>
+                <option value="500">やや太字</option>
+                <option value="700">太字</option>
+                <option value="900">極太</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="authorSizeRange">サイズ倍率</label>
+              <span class="val" id="authorSizeVal">104%</span>
+            </div>
+            <input id="authorSizeRange" type="range" min="0.5" max="1.4" step="0.02" value="1.04">
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="authorCharRange">文字間隔</label>
+              <span class="val" id="authorCharVal">0.08em</span>
+            </div>
+            <input id="authorCharRange" type="range" min="-0.15" max="0.80" step="0.01" value="0.08">
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="authorBottomRange">下からの余白</label>
+              <span class="val" id="authorBottomVal">0.00字</span>
+            </div>
+            <input id="authorBottomRange" type="range" min="0" max="12" step="0.25" value="0">
+          </div>
+        </div>
+    </div>
+    </div>
+
+    <div class="sb-footer">
+      <button type="button" class="btn btn-primary" onclick="window.print()" style="padding:13px; font-size:14.5px; background:linear-gradient(135deg, #3b82f6, #7c3aed);">🖨️ 印刷 / PDFに保存</button>
+      <div class="sb-footer-hint">印刷設定：用紙「JIS B5」・レイアウト「横」・余白「なし」・倍率「100%」</div>
+    </div>
+  </aside>
+
+  <!-- 中央プレビュー領域 -->
+  <main class="preview-area">
+    <div id="pagesContainer"></div>
+  </main>
+</div>
+
+<script>
+  const SAMPLE_TEXT = `# 伊勢物語「東下り」
+昔、男ありけり。その男、身をえうなきものに思ひなして、
+京にはあらじ、あづまの方に住むべき国求めにとて行きけり。
+もとより友とする人ひとりふたりしていきけり。
+道知れる人もなくて、惑ひいきけり。
+三河の国、八橋といふ所にいたりぬ。そこを八橋といひけるは、
+水ゆく川の蜘蛛手なれば、橋を八つわたせるによりてなむ、
+八橋といひける。その沢のほとりの木の蔭に下りゐて、
+乾飯食ひけり。その沢にかきつばたいとおもしろく咲きたり。
+それを見て、ある人のいはく、「かきつばたといふ五文字を
+句の上にすゑて、旅の心をよめ」といひければ、よめる。
+> から衣きつつなれにしつましあれば
+> はるばるきぬる旅をしぞ思ふ
+とよめりければ、みな人、乾飯の上に涙おとしてほとびにけり。
+ゆきゆきて、駿河の国にいたりぬ。宇津の山にいたりて、
+わが入らむとする道は、いと暗う細きに、つたかへでは茂り、
+もの心ぼそく、すずろなるめを見ることと思ふに、
+修行者あひたり。「かかる道はいかでかいまする」といふを見れば、
+見し人なりけり。京に、その人の御もとにとて、文書きてつく。
+> 駿河なる宇津の山べのうつつにも
+> 夢にも人にあはぬなりけり
+富士の山を見れば、五月のつごもりに、雪いと白う降れり。
+> 時知らぬ山は富士の嶺いつとてか
+> 鹿の子まだらに雪の降るらむ
+その山は、ここにたとへば、比叡の山を二十ばかり
+重ねあげたらむほどして、なりは塩尻のやうになむありける。
+なほゆきゆきて、武蔵の国と下総の国との中に、
+いと大きなる川あり。それをすみだ川といふ。
+その川のほとりにむれゐて思ひやれば、
+限りなく遠くも来にけるかなとわびあへるに、
+渡守、「はや舟に乗れ、日も暮れぬ」といふに、
+乗りて渡らむとするに、みな人ものわびしくて、
+京に思ふ人なきにしもあらず。
+さるをりしも、白き鳥の嘴と脚と赤き、
+鴫の大きさなる、水の上に遊びつつ魚をくふ。
+京には見えぬ鳥なれば、みな人見知らず。
+渡守に問ひければ、「これなむ都鳥」といふをききて、
+> 名にし負はばいざこと問はむ都鳥
+> わが思ふ人はありやなしやと
+とよめりければ、
+舟こぞりて泣きにけり。`;
+
+  const WAKASHU_SAMPLE = `# 万葉集・古今和歌集 選
+
+## 万葉集
+
+> あかねさす 紫野行き 標野行き 野守は見ずや 君が袖振る
+@ 額田王
+
+> 熟田津に 船乗りせむと 月待てば 潮もかなひぬ 今は漕ぎ出でな
+@ 額田王
+
+> 田子の浦ゆ うち出でて見れば 真白にぞ 富士の高嶺に 雪は降りける
+@ 山部赤人
+
+> 東の 野にかぎろひの 立つ見えて かへり見すれば 月傾きぬ
+@ 柿本人麻呂
+
+> 憶良らは 今は罷らむ 子泣くらむ それその母も 吾を待つらむそ
+@ 山上憶良
+
+> 春の野に すみれ摘みにと 来し吾そ 野をなつかしみ 一夜寝にける
+@ 山部赤人
+
+## 古今和歌集
+
+> ひさかたの 光のどけき 春の日に 静心なく 花の散るらむ
+@ 紀友則`;
+
+  const root = document.documentElement;
+  const appShell = document.getElementById('appShell');
+  const pagesContainer = document.getElementById('pagesContainer');
+  const totalPagesBadge = document.getElementById('totalPagesBadge');
+  const sourceText = document.getElementById('sourceText');
+
+  const linesPerPageRange = document.getElementById('linesPerPageRange');
+  const autoWrapSelect = document.getElementById('autoWrapSelect');
+  const maxCharsRange = document.getElementById('maxCharsRange');
+  const pageNumCheck = document.getElementById('pageNumCheck');
+  const allPagesAlignRange = document.getElementById('allPagesAlignRange');
+  const allPagesAlignVal = document.getElementById('allPagesAlignVal');
+  const lastPageAlignRange = document.getElementById('lastPageAlignRange');
+  const lastPageAlignVal = document.getElementById('lastPageAlignVal');
+
+  const titleShowSelect = document.getElementById('titleShowSelect');
+  const titleModeSelect = document.getElementById('titleModeSelect');
+  const titleTextInput = document.getElementById('titleTextInput');
+  const titleFontSelect = document.getElementById('titleFontSelect');
+  const titleWeightSelect = document.getElementById('titleWeightSelect');
+  const titleSizeRange = document.getElementById('titleSizeRange');
+  const titlePosRightRange = document.getElementById('titlePosRightRange');
+  const titlePosTopRange = document.getElementById('titlePosTopRange');
+  const titleIndentRange = document.getElementById('titleIndentRange');
+  const titleGapRange = document.getElementById('titleGapRange');
+
+  const fontSelect = document.getElementById('fontSelect');
+  const weightSelect = document.getElementById('weightSelect');
+  const sizeRange = document.getElementById('sizeRange');
+  const gapRange = document.getElementById('gapRange');
+  const charRange = document.getElementById('charRange');
+  const padYRange = document.getElementById('padYRange');
+  const padXRange = document.getElementById('padXRange');
+
+  const poemFontSelect = document.getElementById('poemFontSelect');
+  const poemWeightSelect = document.getElementById('poemWeightSelect');
+  const poemSizeRange = document.getElementById('poemSizeRange');
+  const poemCharRange = document.getElementById('poemCharRange');
+  const poemIndentRange = document.getElementById('poemIndentRange');
+  const poemLineGapRange = document.getElementById('poemLineGapRange');
+  const poemGapBeforeRange = document.getElementById('poemGapBeforeRange');
+  const poemGapAfterRange = document.getElementById('poemGapAfterRange');
+
+  const authorFontSelect = document.getElementById('authorFontSelect');
+  const authorWeightSelect = document.getElementById('authorWeightSelect');
+  const authorSizeRange = document.getElementById('authorSizeRange');
+  const authorCharRange = document.getElementById('authorCharRange');
+  const authorBottomRange = document.getElementById('authorBottomRange');
+
+  // 表示値ラベル
+  const linesPerPageVal = document.getElementById('linesPerPageVal');
+  const maxCharsVal = document.getElementById('maxCharsVal');
+  const titleSizeVal = document.getElementById('titleSizeVal');
+  const titlePosRightVal = document.getElementById('titlePosRightVal');
+  const titlePosTopVal = document.getElementById('titlePosTopVal');
+  const titleIndentVal = document.getElementById('titleIndentVal');
+  const titleGapVal = document.getElementById('titleGapVal');
+  const sizeVal = document.getElementById('sizeVal');
+  const gapVal = document.getElementById('gapVal');
+  const charVal = document.getElementById('charVal');
+  const padYVal = document.getElementById('padYVal');
+  const padXVal = document.getElementById('padXVal');
+  const poemSizeVal = document.getElementById('poemSizeVal');
+  const poemCharVal = document.getElementById('poemCharVal');
+  const poemIndentVal = document.getElementById('poemIndentVal');
+  const poemLineGapVal = document.getElementById('poemLineGapVal');
+  const poemGapBeforeVal = document.getElementById('poemGapBeforeVal');
+  const poemGapAfterVal = document.getElementById('poemGapAfterVal');
+  const authorSizeVal = document.getElementById('authorSizeVal');
+  const authorCharVal = document.getElementById('authorCharVal');
+  const authorBottomVal = document.getElementById('authorBottomVal');
+  const poemTopTotalInfo = document.getElementById('poemTopTotalInfo');
+  const titleTopTotalInfo = document.getElementById('titleTopTotalInfo');
+  const bodyTopTotalInfo = document.getElementById('bodyTopTotalInfo');
+
+  // 統合パネルのタブ切り替え（5タブ）
+  document.querySelectorAll('.sidebar-main .tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.sidebar-main .tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.sidebar-main .tab-pane').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // 統合パネル開閉
+  document.getElementById('togglePanelBtn').addEventListener('click', () => {
+    appShell.classList.add('panel-collapsed');
+  });
+  document.getElementById('openPanelBtn').addEventListener('click', () => {
+    appShell.classList.remove('panel-collapsed');
+  });
+
+  // 長い行をスペース（半角・全角）や句読点を優先して自動分割
+  function wrapTextLine(text, maxChars) {
+    if (text.length <= maxChars) return [text];
+    const result = [];
+    let remaining = text.trim();
+    while (remaining.length > maxChars) {
+      let splitIdx = -1;
+      // まずスペース（全角・半角）での区切りを最優先
+      for (let i = maxChars; i >= Math.floor(maxChars * 0.35); i--) {
+        if (remaining[i - 1] === ' ' || remaining[i - 1] === '　') {
+          splitIdx = i;
+          break;
+        }
+      }
+      // スペースがなければ句読点で区切る
+      if (splitIdx === -1) {
+        for (let i = maxChars; i >= Math.floor(maxChars * 0.5); i--) {
+          const ch = remaining[i - 1];
+          if ('、。）」』！？'.includes(ch)) {
+            splitIdx = i;
+            break;
+          }
+        }
+      }
+      if (splitIdx === -1) splitIdx = maxChars;
+      const chunk = remaining.slice(0, splitIdx).replace(/[ 　]+$/, '');
+      if (chunk.length > 0) result.push(chunk);
+      remaining = remaining.slice(splitIdx).replace(/^[ 　]+/, '');
+    }
+    if (remaining.length > 0) result.push(remaining);
+    return result;
+  }
+
+  function parseLines(rawText) {
+    const rawLines = rawText.replace(/\r\n/g, '\n').split('\n');
+    const autoWrap = autoWrapSelect.value === 'on';
+    const maxChars = parseInt(maxCharsRange.value, 10);
+    const items = [];
+
+    let extractedTitle = null;
+    for (const raw of rawLines) {
+      const trimmedRight = raw.replace(/\s+$/, '');
+      if (/^[#＃]{2}\s*/.test(trimmedRight)) {
+        items.push({ type: 'sec-title', text: trimmedRight.replace(/^[#＃]{2}\s*/, '') });
+        continue;
+      }
+      if (extractedTitle === null && /^[#＃]\s*/.test(trimmedRight)) {
+        extractedTitle = trimmedRight.replace(/^[#＃]\s*/, '');
+        continue;
+      }
+      if (/^>\s*/.test(trimmedRight)) {
+        const poemBody = trimmedRight.replace(/^>\s*/, '');
+        if (autoWrap) {
+          for (const w of wrapTextLine(poemBody, maxChars)) {
+            items.push({ type: 'poem', text: w });
+          }
+        } else {
+          items.push({ type: 'poem', text: poemBody });
+        }
+      } else if (/^[@＠]\s*/.test(trimmedRight)) {
+        items.push({ type: 'author', text: trimmedRight.replace(/^[@＠]\s*/, '') });
+      } else if (trimmedRight === '') {
+        items.push({ type: 'blank', text: '　' });
+      } else {
+        if (autoWrap) {
+          for (const w of wrapTextLine(trimmedRight, maxChars)) {
+            items.push({ type: 'prose', text: w });
+          }
+        } else {
+          items.push({ type: 'prose', text: trimmedRight });
+        }
+      }
+    }
+
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type === 'poem') {
+        const prevIsPoem = i > 0 && items[i - 1].type === 'poem';
+        const nextIsPoem = i < items.length - 1 && items[i + 1].type === 'poem';
+        items[i].isStart = !prevIsPoem;
+        items[i].isMid = nextIsPoem;
+        items[i].isEnd = !nextIsPoem;
+      }
+    }
+    if (extractedTitle !== null) {
+      titleTextInput.value = extractedTitle;
+    }
+    return items;
+  }
+
+  function renderPages() {
+    const items = parseLines(sourceText.value);
+    const linesPerPage = parseInt(linesPerPageRange.value, 10);
+    const chunks = [];
+    for (let i = 0; i < items.length; i += linesPerPage) {
+      chunks.push(items.slice(i, i + linesPerPage));
+    }
+    if (chunks.length === 0) chunks.push([{ type: 'blank', text: '　' }]);
+
+    pagesContainer.innerHTML = '';
+    const total = chunks.length;
+
+    chunks.forEach((chunk, pIdx) => {
+      const section = document.createElement('section');
+      section.className = 'page';
+
+      const content = document.createElement('div');
+      content.className = 'content';
+
+      if (pIdx === 0) {
+        const titleEl = document.createElement('div');
+        titleEl.className = 'col doc-title';
+        titleEl.id = 'docTitleEl';
+        content.appendChild(titleEl);
+      }
+
+      chunk.forEach(item => {
+        const col = document.createElement('div');
+        col.className = 'col';
+        if (item.type === 'poem') {
+          col.classList.add('poem');
+          if (item.isStart) col.classList.add('poem-start');
+          if (item.isMid) col.classList.add('poem-mid');
+          if (item.isEnd) col.classList.add('poem-end');
+        } else if (item.type === 'author') {
+          col.classList.add('author');
+        } else if (item.type === 'sec-title') {
+          col.classList.add('sec-title');
+        }
+        col.textContent = item.text;
+        content.appendChild(col);
+      });
+
+      const pageNum = document.createElement('div');
+      pageNum.className = 'page-num';
+      pageNum.textContent = (pIdx + 1) + ' / ' + total;
+
+      section.appendChild(content);
+      section.appendChild(pageNum);
+      pagesContainer.appendChild(section);
+    });
+
+    totalPagesBadge.textContent = '全 ' + total + ' ページ';
+    updateStyles();
+  }
+
+  function updateStyles() {
+    linesPerPageVal.textContent = linesPerPageRange.value + '行';
+    maxCharsVal.textContent = maxCharsRange.value + '字';
+
+    const font = fontSelect.value;
+    const weight = weightSelect.value;
+    const size = parseFloat(sizeRange.value).toFixed(2);
+    const gap = parseFloat(gapRange.value).toFixed(2);
+    const ch = parseFloat(charRange.value).toFixed(2);
+    const padY = parseFloat(padYRange.value).toFixed(1);
+    const padX = parseFloat(padXRange.value).toFixed(1);
+    const showNum = pageNumCheck.value;
+
+    const pFont = poemFontSelect.value === 'same' ? font : poemFontSelect.value;
+    const pWeight = poemWeightSelect.value === 'same' ? weight : poemWeightSelect.value;
+    const pScale = parseFloat(poemSizeRange.value);
+    const pChar = parseFloat(poemCharRange.value).toFixed(2);
+    const pIndent = parseFloat(poemIndentRange.value).toFixed(2);
+    const pLineGap = parseFloat(poemLineGapRange.value).toFixed(2);
+    const pGapBefore = parseFloat(poemGapBeforeRange.value).toFixed(2);
+    const pGapAfter = parseFloat(poemGapAfterRange.value).toFixed(2);
+
+    root.style.setProperty('--font-family', font);
+    root.style.setProperty('--font-weight', weight);
+    root.style.setProperty('--font-size', size + 'pt');
+    root.style.setProperty('--line-gap', gap + 'mm');
+    root.style.setProperty('--char-spacing', ch + 'em');
+    root.style.setProperty('--pad-y', padY + 'mm');
+    root.style.setProperty('--pad-x', padX + 'mm');
+
+    root.style.setProperty('--poem-font-family', pFont);
+    root.style.setProperty('--poem-font-weight', pWeight);
+    root.style.setProperty('--poem-size-scale', pScale);
+    root.style.setProperty('--poem-char-spacing', pChar + 'em');
+    root.style.setProperty('--poem-indent', pIndent + 'em');
+    root.style.setProperty('--poem-line-gap', pLineGap + 'mm');
+    root.style.setProperty('--poem-gap-before', pGapBefore + 'mm');
+    root.style.setProperty('--poem-gap-after', pGapAfter + 'mm');
+
+    sizeVal.textContent = size + 'pt';
+    gapVal.textContent = gap + 'mm';
+    charVal.textContent = ch + 'em';
+    padYVal.textContent = padY + 'mm';
+    padXVal.textContent = padX + 'mm';
+    poemSizeVal.textContent = Math.round(pScale * 100) + '%';
+    poemCharVal.textContent = pChar + 'em';
+    poemIndentVal.textContent = pIndent + '字';
+    poemLineGapVal.textContent = pLineGap + 'mm';
+    poemGapBeforeVal.textContent = pGapBefore + 'mm';
+    poemGapAfterVal.textContent = pGapAfter + 'mm';
+
+    // 1pt = 0.352778mm として実際の紙の上端からの距離を算出
+    const padYNum = parseFloat(padY);
+    const bodyPtNum = parseFloat(size);
+    const poemIndentMm = bodyPtNum * pScale * parseFloat(pIndent) * 0.352778;
+    const poemTopTotalMm = padYNum + poemIndentMm;
+    if (poemTopTotalInfo) {
+      poemTopTotalInfo.textContent = `紙の上端から: 約 ${poemTopTotalMm.toFixed(1)}mm（余白${padY} + 字下げ${poemIndentMm.toFixed(1)}）`;
+    }
+    const secTitleIndentMm = parseFloat(titleSizeRange.value) * parseFloat(titleIndentRange.value) * 0.352778;
+    const secTitleTopTotalMm = padYNum + secTitleIndentMm;
+    if (bodyTopTotalInfo) {
+      bodyTopTotalInfo.textContent = `歌: 約${poemTopTotalMm.toFixed(1)}mm / 見出し: 約${secTitleTopTotalMm.toFixed(1)}mm（＋字下げ）`;
+    }
+
+    document.querySelectorAll('.col:not(.poem):not(.author):not(.doc-title):not(.sec-title)').forEach(el => {
+      el.style.fontFamily = font;
+      el.style.fontWeight = weight;
+      el.style.fontSize = size + 'pt';
+      el.style.letterSpacing = ch + 'em';
+    });
+
+    const poemPt = (parseFloat(size) * pScale).toFixed(2) + 'pt';
+    document.querySelectorAll('.col.poem').forEach(el => {
+      el.style.fontFamily = pFont;
+      el.style.fontWeight = pWeight;
+      el.style.fontSize = poemPt;
+      el.style.letterSpacing = pChar + 'em';
+      el.style.paddingTop = pIndent + 'em';
+      if (el.classList.contains('poem-start')) el.style.marginRight = pGapBefore + 'mm';
+      if (el.classList.contains('poem-mid')) el.style.marginLeft = pLineGap + 'mm';
+      if (el.classList.contains('poem-end')) el.style.marginLeft = pGapAfter + 'mm';
+    });
+
+    const aFont = authorFontSelect.value === 'same' ? font : authorFontSelect.value;
+    const aWeight = authorWeightSelect.value === 'same' ? weight : authorWeightSelect.value;
+    const aScale = parseFloat(authorSizeRange.value);
+    const aChar = parseFloat(authorCharRange.value).toFixed(2);
+    const aBottom = parseFloat(authorBottomRange.value).toFixed(2);
+    const aPt = (parseFloat(size) * aScale).toFixed(2) + 'pt';
+
+    root.style.setProperty('--author-font-family', aFont);
+    root.style.setProperty('--author-font-weight', aWeight);
+    root.style.setProperty('--author-size-scale', aScale);
+    root.style.setProperty('--author-char-spacing', aChar + 'em');
+    root.style.setProperty('--author-bottom-gap', aBottom + 'em');
+
+    authorSizeVal.textContent = Math.round(aScale * 100) + '%';
+    authorCharVal.textContent = aChar + 'em';
+    authorBottomVal.textContent = aBottom + '字';
+
+    document.querySelectorAll('.col.author').forEach(el => {
+      el.style.fontFamily = aFont;
+      el.style.fontWeight = aWeight;
+      el.style.fontSize = aPt;
+      el.style.letterSpacing = aChar + 'em';
+      el.style.paddingBottom = aBottom + 'em';
+    });
+
+    const docTitleEl = document.getElementById('docTitleEl');
+    if (docTitleEl) {
+      docTitleEl.style.display = titleShowSelect.value;
+      docTitleEl.textContent = titleTextInput.value;
+      const tMode = titleModeSelect.value;
+      if (tMode === 'free') docTitleEl.classList.add('free-pos');
+      else docTitleEl.classList.remove('free-pos');
+
+      const tSize = parseFloat(titleSizeRange.value).toFixed(1);
+      const tRight = parseFloat(titlePosRightRange.value).toFixed(1);
+      const tTop = parseFloat(titlePosTopRange.value).toFixed(1);
+      const tIndent = parseFloat(titleIndentRange.value).toFixed(2);
+      const tGap = parseFloat(titleGapRange.value).toFixed(1);
+
+      root.style.setProperty('--title-size', tSize + 'pt');
+      root.style.setProperty('--title-pos-right', tRight + 'mm');
+      root.style.setProperty('--title-pos-top', tTop + 'mm');
+      root.style.setProperty('--title-indent', tIndent + 'em');
+      root.style.setProperty('--title-gap', tGap + 'mm');
+
+      if (tMode === 'free') {
+        docTitleEl.style.right = tRight + 'mm';
+        docTitleEl.style.top = tTop + 'mm';
+      } else {
+        docTitleEl.style.right = '';
+        docTitleEl.style.top = '';
+      }
+
+      const tFont = titleFontSelect.value === 'same' ? font : titleFontSelect.value;
+      const tWeight = titleWeightSelect.value === 'same' ? weight : titleWeightSelect.value;
+      docTitleEl.style.fontFamily = tFont;
+      docTitleEl.style.fontWeight = tWeight;
+      docTitleEl.style.fontSize = tSize + 'pt';
+
+      titleSizeVal.textContent = tSize + 'pt';
+      titlePosRightVal.textContent = tRight + 'mm';
+      titlePosTopVal.textContent = tTop + 'mm';
+      titleIndentVal.textContent = tIndent + '字';
+      titleGapVal.textContent = tGap + 'mm';
+
+      const titleIndentMm = parseFloat(tSize) * parseFloat(tIndent) * 0.352778;
+      const titleTopTotalMm = parseFloat(padY) + titleIndentMm;
+      if (titleTopTotalInfo) {
+        titleTopTotalInfo.textContent = `紙の上端から: 約 ${titleTopTotalMm.toFixed(1)}mm（余白${padY} + 字下げ${titleIndentMm.toFixed(1)}）`;
+      }
+    }
+
+    // 途中の見出し／題名 (.sec-title) にもタイトル設定を適用
+    const secTFont = titleFontSelect.value === 'same' ? font : titleFontSelect.value;
+    const secTWeight = titleWeightSelect.value === 'same' ? weight : titleWeightSelect.value;
+    const secTSize = parseFloat(titleSizeRange.value).toFixed(1) + 'pt';
+    const secTIndent = parseFloat(titleIndentRange.value).toFixed(2) + 'em';
+    const secTGap = parseFloat(titleGapRange.value).toFixed(1) + 'mm';
+    document.querySelectorAll('.col.sec-title').forEach(el => {
+      el.style.fontFamily = secTFont;
+      el.style.fontWeight = secTWeight;
+      el.style.fontSize = secTSize;
+      el.style.paddingTop = secTIndent;
+      el.style.marginRight = secTGap;
+      el.style.marginLeft = secTGap;
+    });
+
+    function snapAlign(inputEl, labelEl) {
+      let pct = parseInt(inputEl.value, 10);
+      const snapPoints = [0, 25, 50, 75, 100];
+      for (const sp of snapPoints) {
+        if (Math.abs(pct - sp) <= 3) {
+          pct = sp;
+          inputEl.value = sp;
+          break;
+        }
+      }
+      let label = pct + '%';
+      if (pct === 0) label = '左 (0%)';
+      else if (pct === 25) label = 'やや左 (25%)';
+      else if (pct === 50) label = '中央 (50%)';
+      else if (pct === 75) label = 'やや右 (75%)';
+      else if (pct === 100) label = '右 (100%)';
+      labelEl.textContent = label;
+      return pct;
+    }
+
+    const allAlignPct = snapAlign(allPagesAlignRange, allPagesAlignVal);
+    const lastAlignPct = snapAlign(lastPageAlignRange, lastPageAlignVal);
+
+    const allContents = document.querySelectorAll('.content');
+    allContents.forEach((el, idx) => {
+      const isLast = (idx === allContents.length - 1);
+      const pct = isLast ? lastAlignPct : allAlignPct;
+
+      el.style.justifyContent = 'flex-start';
+      el.style.paddingRight = '0px';
+      el.style.paddingLeft = '0px';
+
+      const cols = Array.from(el.children).filter(c => {
+        if (c.classList.contains('free-pos')) return false;
+        return getComputedStyle(c).display !== 'none';
+      });
+      const innerWidth = el.clientWidth;
+
+      if (cols.length > 0 && innerWidth > 0) {
+        let minLeft = Infinity;
+        let maxRight = -Infinity;
+        cols.forEach(c => {
+          const r = c.getBoundingClientRect();
+          if (r.left < minLeft) minLeft = r.left;
+          if (r.right > maxRight) maxRight = r.right;
+        });
+        const totalSpanW = Math.max(0, maxRight - minLeft);
+        const freeSpace = Math.max(0, innerWidth - totalSpanW);
+        const shiftRight = freeSpace * ((100 - pct) / 100);
+        el.style.paddingRight = shiftRight.toFixed(1) + 'px';
+      }
+    });
+
+    document.querySelectorAll('.page-num').forEach(el => {
+      el.style.display = showNum;
+    });
+  }
+
+  [linesPerPageRange, autoWrapSelect, maxCharsRange].forEach(el => {
+    el.addEventListener('input', renderPages);
+    el.addEventListener('change', renderPages);
+  });
+
+  [
+    titleShowSelect, titleModeSelect, titleTextInput, titleFontSelect, titleWeightSelect,
+    titleSizeRange, titlePosRightRange, titlePosTopRange, titleIndentRange, titleGapRange,
+    fontSelect, weightSelect, sizeRange, gapRange, charRange, padYRange, padXRange, pageNumCheck, allPagesAlignRange, lastPageAlignRange,
+    poemFontSelect, poemWeightSelect, poemSizeRange, poemCharRange,
+    poemIndentRange, poemLineGapRange, poemGapBeforeRange, poemGapAfterRange,
+    authorFontSelect, authorWeightSelect, authorSizeRange, authorCharRange, authorBottomRange
+  ].forEach(el => {
+    el.addEventListener('input', updateStyles);
+    el.addEventListener('change', updateStyles);
+  });
+
+  document.getElementById('applyTextBtn').addEventListener('click', renderPages);
+  document.getElementById('clearTextBtn').addEventListener('click', () => {
+    sourceText.value = '';
+    renderPages();
+  });
+
+  // UIサイズ（パネルの拡大・縮小）調整＆保存（滑らかなアニメーション対応）
+  const uiScaleRange = document.getElementById('uiScaleRange');
+  const uiScaleVal = document.getElementById('uiScaleVal');
+  const scalePresetBtns = document.querySelectorAll('.scale-preset-btn');
+
+  function applyUiScale(scale, animate = false) {
+    const clamped = Math.min(1.4, Math.max(0.7, parseFloat(scale) || 1));
+    if (animate) {
+      appShell.classList.remove('ui-scaling');
+    }
+    root.style.setProperty('--ui-scale', clamped.toFixed(2));
+    uiScaleRange.value = clamped;
+    uiScaleVal.textContent = Math.round(clamped * 100) + '%';
+    scalePresetBtns.forEach(b => {
+      const bs = parseFloat(b.dataset.scale);
+      b.classList.toggle('active', Math.abs(bs - clamped) < 0.02);
+    });
+    try {
+      localStorage.setItem('vnm_ui_scale', String(clamped));
+    } catch (e) {}
+  }
+
+  // スライダードラッグ中はtransitionを切ってガクガクを完全に解消
+  uiScaleRange.addEventListener('pointerdown', () => appShell.classList.add('ui-scaling'));
+  window.addEventListener('pointerup', () => appShell.classList.remove('ui-scaling'));
+  uiScaleRange.addEventListener('input', () => applyUiScale(uiScaleRange.value, false));
+
+  // 小・中・大ボタンは滑らかなイージングでアニメーション
+  scalePresetBtns.forEach(btn => {
+    btn.addEventListener('click', () => applyUiScale(btn.dataset.scale, true));
+  });
+
+  // 前回保存したUIサイズを復元
+  try {
+    const savedScale = localStorage.getItem('vnm_ui_scale');
+    if (savedScale) applyUiScale(savedScale);
+  } catch (e) {}
+  // 歌物語プリセット
+  document.getElementById('utamonogatariPresetBtn').addEventListener('click', () => {
+    sourceText.value = SAMPLE_TEXT;
+    linesPerPageRange.value = 9;
+    autoWrapSelect.value = 'on';
+    maxCharsRange.value = 50;
+    pageNumCheck.value = 'block';
+    allPagesAlignRange.value = 50;
+    lastPageAlignRange.value = 100;
+
+    titleShowSelect.value = 'block';
+    titleModeSelect.value = 'free';
+    titleTextInput.value = '伊勢物語「東下り」';
+    titleFontSelect.value = '"HGSGyoshotai", "HG正楷書体-PRO", "Shippori Mincho", serif';
+    titleWeightSelect.value = '700';
+    titleSizeRange.value = 13;
+    titlePosRightRange.value = 13.5;
+    titlePosTopRange.value = 26;
+    titleIndentRange.value = 0;
+    titleGapRange.value = 0;
+
+    fontSelect.value = '"Klee One", "Hiragino Maru Gothic ProN", cursive, sans-serif';
+    weightSelect.value = '700';
+    sizeRange.value = 13;
+    gapRange.value = 18.25;
+    charRange.value = 0.05;
+    padYRange.value = 16;
+    padXRange.value = 15;
+
+    poemFontSelect.value = '"Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif';
+    poemWeightSelect.value = 'same';
+    poemSizeRange.value = 1.06;
+    poemCharRange.value = 0.10;
+    poemIndentRange.value = 3;
+    poemLineGapRange.value = 0;
+    poemGapBeforeRange.value = 4.5;
+    poemGapAfterRange.value = 4.5;
+
+    authorFontSelect.value = '"Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif';
+    authorWeightSelect.value = '900';
+    authorSizeRange.value = 1.04;
+    authorCharRange.value = 0.26;
+    authorBottomRange.value = 1.5;
+
+    renderPages();
+  });
+
+  // 和歌集プリセット
+  document.getElementById('manyoshuPresetBtn').addEventListener('click', () => {
+    sourceText.value = WAKASHU_SAMPLE;
+    linesPerPageRange.value = 17;
+    autoWrapSelect.value = 'on';
+    maxCharsRange.value = 28;
+    pageNumCheck.value = 'block';
+    allPagesAlignRange.value = 100;
+    lastPageAlignRange.value = 100;
+
+    titleShowSelect.value = 'block';
+    titleModeSelect.value = 'free';
+    titleTextInput.value = '万葉集・古今和歌集 選';
+    titleFontSelect.value = 'same';
+    titleWeightSelect.value = '700';
+    titleSizeRange.value = 17;
+    titlePosRightRange.value = 11;
+    titlePosTopRange.value = 16;
+    titleIndentRange.value = 3.5;
+    titleGapRange.value = 2.5;
+
+    fontSelect.value = '"Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", serif';
+    weightSelect.value = '700';
+    sizeRange.value = 13;
+    gapRange.value = 6.75;
+    charRange.value = 0.01;
+    padYRange.value = 13;
+    padXRange.value = 15;
+
+    poemFontSelect.value = 'same';
+    poemWeightSelect.value = 'same';
+    poemSizeRange.value = 1.00;
+    poemCharRange.value = 0.04;
+    poemIndentRange.value = 2;
+    poemLineGapRange.value = 0;
+    poemGapBeforeRange.value = 4;
+    poemGapAfterRange.value = 4;
+
+    authorFontSelect.value = 'same';
+    authorWeightSelect.value = 'same';
+    authorSizeRange.value = 1.04;
+    authorCharRange.value = 0.08;
+    authorBottomRange.value = 0;
+
+    renderPages();
+  });
+
+  // 初期値に戻す
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    linesPerPageRange.value = 10;
+    autoWrapSelect.value = 'on';
+    maxCharsRange.value = 28;
+    pageNumCheck.value = 'block';
+    allPagesAlignRange.value = 100;
+    lastPageAlignRange.value = 100;
+
+    titleShowSelect.value = 'block';
+    titleModeSelect.value = 'free';
+    titleFontSelect.value = 'same';
+    titleWeightSelect.value = '700';
+    titleSizeRange.value = 20;
+    titlePosRightRange.value = 8;
+    titlePosTopRange.value = 12;
+    titleIndentRange.value = 1;
+    titleGapRange.value = 8;
+
+    fontSelect.selectedIndex = 0;
+    weightSelect.value = '700';
+    sizeRange.value = 13;
+    gapRange.value = 6;
+    charRange.value = 0.04;
+    padYRange.value = 12;
+    padXRange.value = 15;
+
+    poemFontSelect.value = 'same';
+    poemWeightSelect.value = 'same';
+    poemSizeRange.value = 1.00;
+    poemCharRange.value = 0.04;
+    poemIndentRange.value = 2;
+    poemLineGapRange.value = 0;
+    poemGapBeforeRange.value = 4;
+    poemGapAfterRange.value = 4;
+
+    authorFontSelect.value = 'same';
+    authorWeightSelect.value = 'same';
+    authorSizeRange.value = 1.04;
+    authorCharRange.value = 0.08;
+    authorBottomRange.value = 0;
+    renderPages();
+  });
+
+  sourceText.value = '';
+  titleTextInput.value = '';
+  renderPages();
+
+  // ===== 6つのUI強化機能 =====
+  const STORAGE_KEY_STATE = 'vnm_autosave_state_v1';
+  const STORAGE_KEY_AUTOSAVE_ENABLED = 'vnm_autosave_enabled_v1';
+  const STORAGE_KEY_PRESET = 'vnm_my_preset_v1';
+  const STORAGE_KEY_THEME = 'vnm_theme_v1';
+  const STORAGE_KEY_PANEL_W = 'vnm_panel_w_v1';
+  const STORAGE_KEY_PREVIEW_ZOOM = 'vnm_preview_zoom_v1';
+
+  const autosaveBadge = document.getElementById('autosaveBadge');
+  let autosaveTimer = null;
+
+  const CONTROL_IDS = [
+    'sourceText',
+    'linesPerPageRange', 'autoWrapSelect', 'maxCharsRange', 'pageNumCheck',
+    'allPagesAlignRange', 'lastPageAlignRange',
+    'titleShowSelect', 'titleModeSelect', 'titleTextInput', 'titleFontSelect', 'titleWeightSelect',
+    'titleSizeRange', 'titlePosRightRange', 'titlePosTopRange', 'titleIndentRange', 'titleGapRange',
+    'fontSelect', 'weightSelect', 'sizeRange', 'gapRange', 'charRange', 'padYRange', 'padXRange',
+    'poemFontSelect', 'poemWeightSelect', 'poemSizeRange', 'poemCharRange',
+    'poemIndentRange', 'poemLineGapRange', 'poemGapBeforeRange', 'poemGapAfterRange',
+    'authorFontSelect', 'authorWeightSelect', 'authorSizeRange', 'authorCharRange', 'authorBottomRange'
+  ];
+
+  function collectState() {
+    const state = {};
+    CONTROL_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) state[id] = el.value;
+    });
+    return state;
+  }
+
+  function applyState(state) {
+    if (!state || typeof state !== 'object') return;
+    CONTROL_IDS.forEach(id => {
+      if (Object.prototype.hasOwnProperty.call(state, id)) {
+        const el = document.getElementById(id);
+        if (el) el.value = state[id];
+      }
+    });
+    renderPages();
+  }
+
+  function showSavedBadge(text = '✓ 保存済') {
+    if (!autosaveBadge) return;
+    autosaveBadge.textContent = text;
+    autosaveBadge.classList.add('show');
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => autosaveBadge.classList.remove('show'), 1400);
+  }
+
+  const autosaveToggle = document.getElementById('autosaveToggle');
+  const autosaveTag = document.getElementById('autosaveTag');
+
+  function isAutosaveEnabled() {
+    return !!(autosaveToggle && autosaveToggle.checked);
+  }
+
+  function updateAutosaveUI() {
+    if (autosaveTag) {
+      const on = isAutosaveEnabled();
+      autosaveTag.textContent = on ? '自動保存ON' : '自動保存OFF';
+      autosaveTag.style.background = on ? 'rgba(16, 185, 129, 0.18)' : 'rgba(148, 163, 184, 0.18)';
+      autosaveTag.style.color = on ? '#6ee7b7' : '#cbd5e1';
+    }
+  }
+
+  function saveStateNow(force = false) {
+    if (!force && !isAutosaveEnabled()) return;
+    try {
+      localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(collectState()));
+      showSavedBadge('✓ 自動保存済');
+    } catch (e) {}
+  }
+
+  // Restore autosave preference (default: OFF)
+  try {
+    const savedPref = localStorage.getItem(STORAGE_KEY_AUTOSAVE_ENABLED);
+    if (autosaveToggle) autosaveToggle.checked = (savedPref === '1');
+  } catch (e) {}
+  updateAutosaveUI();
+
+  if (autosaveToggle) {
+    autosaveToggle.addEventListener('change', () => {
+      const on = isAutosaveEnabled();
+      try { localStorage.setItem(STORAGE_KEY_AUTOSAVE_ENABLED, on ? '1' : '0'); } catch (e) {}
+      updateAutosaveUI();
+      if (on) {
+        saveStateNow(true);
+      } else {
+        showSavedBadge('自動保存OFF');
+      }
+    });
+  }
+
+
+  // ===== Undo / Redo（前に戻る・進める） =====
+  const undoBtn = document.getElementById('undoBtn');
+  const redoBtn = document.getElementById('redoBtn');
+  const MAX_HISTORY = 60;
+  let historyStack = [];
+  let historyIndex = -1;
+  let isApplyingHistory = false;
+  let historyTimer = null;
+
+  function updateHistoryButtons() {
+    if (undoBtn) undoBtn.disabled = historyIndex <= 0;
+    if (redoBtn) redoBtn.disabled = historyIndex >= historyStack.length - 1;
+  }
+
+  function pushHistory(immediate = false) {
+    if (isApplyingHistory) return;
+    const snap = JSON.stringify(collectState());
+    if (historyIndex >= 0 && historyStack[historyIndex] === snap) return;
+
+    const commit = () => {
+      const currentSnap = JSON.stringify(collectState());
+      if (historyIndex >= 0 && historyStack[historyIndex] === currentSnap) return;
+      if (historyIndex < historyStack.length - 1) {
+        historyStack = historyStack.slice(0, historyIndex + 1);
+      }
+      historyStack.push(currentSnap);
+      if (historyStack.length > MAX_HISTORY) {
+        historyStack.shift();
+      } else {
+        historyIndex++;
+      }
+      updateHistoryButtons();
+    };
+
+    if (immediate) {
+      clearTimeout(historyTimer);
+      commit();
+    } else {
+      clearTimeout(historyTimer);
+      historyTimer = setTimeout(commit, 250);
+    }
+  }
+
+  function doUndo() {
+    if (historyIndex <= 0) return;
+    isApplyingHistory = true;
+    historyIndex--;
+    try {
+      const state = JSON.parse(historyStack[historyIndex]);
+      applyState(state);
+      if (isAutosaveEnabled()) localStorage.setItem(STORAGE_KEY_STATE, historyStack[historyIndex]);
+      showSavedBadge('↩ 戻しました');
+    } catch (e) {}
+    isApplyingHistory = false;
+    updateHistoryButtons();
+  }
+
+  function doRedo() {
+    if (historyIndex >= historyStack.length - 1) return;
+    isApplyingHistory = true;
+    historyIndex++;
+    try {
+      const state = JSON.parse(historyStack[historyIndex]);
+      applyState(state);
+      if (isAutosaveEnabled()) localStorage.setItem(STORAGE_KEY_STATE, historyStack[historyIndex]);
+      showSavedBadge('↪ 進めました');
+    } catch (e) {}
+    isApplyingHistory = false;
+    updateHistoryButtons();
+  }
+
+  if (undoBtn) undoBtn.addEventListener('click', doUndo);
+  if (redoBtn) redoBtn.addEventListener('click', doRedo);
+
+  // Keyboard shortcuts (Ctrl+Z / Cmd+Z, Ctrl+Y / Cmd+Shift+Z)
+  window.addEventListener('keydown', e => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    // Allow native text undo/redo inside textarea or text inputs
+    if (tag === 'textarea' || (tag === 'input' && e.target.type === 'text')) return;
+
+    const isMod = e.ctrlKey || e.metaKey;
+    if (!isMod) return;
+    if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      doUndo();
+    } else if (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey)) {
+      e.preventDefault();
+      doRedo();
+    }
+  });
+
+  // Record initial state
+  pushHistory(true);
+
+  // Track changes on all controls
+  CONTROL_IDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', () => pushHistory(false));
+    el.addEventListener('change', () => pushHistory(true));
+  });
+
+  // Track preset/reset/clear/apply/mini-toolbar button clicks
+  ['utamonogatariPresetBtn', 'manyoshuPresetBtn', 'resetBtn', 'clearTextBtn', 'applyTextBtn', 'loadMyPresetBtn'].forEach(btnId => {
+    const btn = document.getElementById(btnId);
+    if (btn) btn.addEventListener('click', () => setTimeout(() => { pushHistory(true); saveStateNow(); }, 50));
+  });
+  document.querySelectorAll('.mini-tb-btn').forEach(btn => {
+    btn.addEventListener('click', () => setTimeout(() => pushHistory(true), 50));
+  });
+
+  // Hook autosave into all controls
+  CONTROL_IDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', () => {
+      clearTimeout(el._saveT);
+      el._saveT = setTimeout(saveStateNow, 300);
+    });
+    el.addEventListener('change', saveStateNow);
+  });
+
+  // Restore saved state on load (whether saved via the Save button or autosave)
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_STATE);
+    if (saved) applyState(JSON.parse(saved));
+  } catch (e) {}
+
+  // One-button Save
+  document.getElementById('saveMyPresetBtn').addEventListener('click', () => {
+    try {
+      localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(collectState()));
+      showSavedBadge('💾 保存しました');
+    } catch (e) {
+      alert('保存に失敗しました。');
+    }
+  });
+
+  // Full Reset (clear everything & restore initial state)
+  document.getElementById('fullResetBtn').addEventListener('click', () => {
+    if (!confirm('文章・設定・保存データ・表示サイズ・テーマなどをすべて最初の状態に戻しますか？\n（この操作は元に戻せません）')) {
+      return;
+    }
+    try {
+      localStorage.removeItem(STORAGE_KEY_STATE);
+      localStorage.removeItem(STORAGE_KEY_AUTOSAVE_ENABLED);
+      localStorage.removeItem(STORAGE_KEY_PRESET);
+      localStorage.removeItem(STORAGE_KEY_THEME);
+      localStorage.removeItem(STORAGE_KEY_PANEL_W);
+      localStorage.removeItem(STORAGE_KEY_PREVIEW_ZOOM);
+      localStorage.removeItem('vnm_ui_scale');
+    } catch (e) {}
+
+    // Reset autosave switch to OFF
+    if (autosaveToggle) autosaveToggle.checked = false;
+    updateAutosaveUI();
+
+    // Reset UI appearance & panel width & zoom
+    applyTheme('dark');
+    applyUiScale(1);
+    applyPreviewZoom(1);
+    applyPanelWidth(460);
+    appShell.classList.remove('panel-collapsed');
+
+    // Clear text and title
+    sourceText.value = '';
+    titleTextInput.value = '';
+
+    // Reset all layout/style controls to initial defaults
+    document.getElementById('resetBtn').click();
+
+    // Reset undo/redo history
+    historyStack = [JSON.stringify(collectState())];
+    historyIndex = 0;
+    updateHistoryButtons();
+
+    showSavedBadge('🗑️ 全リセット完了');
+  });
+
+  // Mini Toolbar for sourceText
+  document.querySelectorAll('.mini-tb-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const ta = sourceText;
+      const start = ta.selectionStart;
+      const end = ta.selectionEnd;
+      const val = ta.value;
+
+      if (btn.dataset.action === 'blank') {
+        const before = val.slice(0, start);
+        const after = val.slice(end);
+        const insert = (before && !before.endsWith('\n') ? '\n' : '') + '\n';
+        ta.value = before + insert + after;
+        ta.focus();
+        ta.selectionStart = ta.selectionEnd = before.length + insert.length;
+      } else {
+        const prefix = btn.dataset.prefix || '';
+        const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+        const lineEndRaw = val.indexOf('\n', end);
+        const lineEnd = lineEndRaw === -1 ? val.length : lineEndRaw;
+        const selectedBlock = val.slice(lineStart, lineEnd);
+        const lines = selectedBlock.split('\n').map(line => {
+          const stripped = line.replace(/^(#{1,2}|>|@|＃{1,2}|＠)\s*/, '');
+          return prefix + stripped;
+        });
+        const replaced = lines.join('\n');
+        ta.value = val.slice(0, lineStart) + replaced + val.slice(lineEnd);
+        ta.focus();
+        ta.selectionStart = lineStart;
+        ta.selectionEnd = lineStart + replaced.length;
+      }
+      renderPages();
+      saveStateNow();
+    });
+  });
+
+  // Light / Dark Theme Toggle
+  const themeToggleBtn = document.getElementById('themeToggleBtn');
+  function applyTheme(mode) {
+    const isLight = mode === 'light';
+    document.body.classList.toggle('theme-light', isLight);
+    themeToggleBtn.textContent = isLight ? '🌙' : '☀️';
+    themeToggleBtn.title = isLight ? 'ダークテーマに切り替え' : 'ライトテーマに切り替え';
+    try { localStorage.setItem(STORAGE_KEY_THEME, mode); } catch (e) {}
+  }
+  themeToggleBtn.addEventListener('click', () => {
+    applyTheme(document.body.classList.contains('theme-light') ? 'dark' : 'light');
+  });
+  try {
+    const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
+    if (savedTheme) applyTheme(savedTheme);
+  } catch (e) {}
+
+  // Preview Zoom & Fit-to-width
+  const previewZoomRange = document.getElementById('previewZoomRange');
+  const previewZoomVal = document.getElementById('previewZoomVal');
+  function applyPreviewZoom(z) {
+    const clamped = Math.min(1.5, Math.max(0.4, parseFloat(z) || 1));
+    root.style.setProperty('--preview-zoom', clamped.toFixed(2));
+    previewZoomRange.value = clamped;
+    previewZoomVal.textContent = Math.round(clamped * 100) + '%';
+    try { localStorage.setItem(STORAGE_KEY_PREVIEW_ZOOM, String(clamped)); } catch (e) {}
+  }
+  previewZoomRange.addEventListener('pointerdown', () => appShell.classList.add('ui-scaling'));
+  previewZoomRange.addEventListener('input', () => applyPreviewZoom(previewZoomRange.value));
+  document.getElementById('fitPreviewBtn').addEventListener('click', () => {
+    const uiScale = parseFloat(getComputedStyle(root).getPropertyValue('--ui-scale')) || 1;
+    const panelW = appShell.classList.contains('panel-collapsed')
+      ? 0
+      : (parseFloat(getComputedStyle(root).getPropertyValue('--panel-w')) || 460) * uiScale;
+    const availW = Math.max(240, window.innerWidth - panelW - 56);
+    // 257mm in CSS px at 96dpi ≈ 971.34px
+    const pagePxW = 257 * 96 / 25.4;
+    const fitZ = Math.min(1.2, Math.max(0.4, availW / pagePxW));
+    applyPreviewZoom(fitZ);
+  });
+  try {
+    const savedPZ = localStorage.getItem(STORAGE_KEY_PREVIEW_ZOOM);
+    if (savedPZ) applyPreviewZoom(savedPZ);
+  } catch (e) {}
+
+  // Sidebar Resizer (drag right edge)
+  const sidebarResizer = document.getElementById('sidebarResizer');
+  function applyPanelWidth(w) {
+    const clamped = Math.min(720, Math.max(340, parseFloat(w) || 460));
+    root.style.setProperty('--panel-w', Math.round(clamped) + 'px');
+    try { localStorage.setItem(STORAGE_KEY_PANEL_W, String(Math.round(clamped))); } catch (e) {}
+  }
+  try {
+    const savedW = localStorage.getItem(STORAGE_KEY_PANEL_W);
+    if (savedW) applyPanelWidth(savedW);
+  } catch (e) {}
+
+  let resizingPanel = false;
+  sidebarResizer.addEventListener('pointerdown', e => {
+    resizingPanel = true;
+    sidebarResizer.classList.add('dragging');
+    appShell.classList.add('panel-resizing');
+    sidebarResizer.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  sidebarResizer.addEventListener('pointermove', e => {
+    if (!resizingPanel) return;
+    const uiScale = parseFloat(getComputedStyle(root).getPropertyValue('--ui-scale')) || 1;
+    applyPanelWidth(e.clientX / uiScale);
+  });
+  const stopResize = () => {
+    if (!resizingPanel) return;
+    resizingPanel = false;
+    sidebarResizer.classList.remove('dragging');
+    appShell.classList.remove('panel-resizing');
+  };
+  sidebarResizer.addEventListener('pointerup', stopResize);
+  sidebarResizer.addEventListener('pointercancel', stopResize);
+
+  // Draggable Title (free-pos mode) synced to sliders in mm
+  let draggingTitle = false;
+  let dragStartX = 0, dragStartY = 0;
+  let startRightMm = 0, startTopMm = 0;
+
+  document.addEventListener('pointerdown', e => {
+    const t = e.target.closest('.col.doc-title.free-pos');
+    if (!t) return;
+    draggingTitle = true;
+    t.classList.add('dragging');
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    startRightMm = parseFloat(titlePosRightRange.value) || 0;
+    startTopMm = parseFloat(titlePosTopRange.value) || 0;
+    e.preventDefault();
+  });
+  window.addEventListener('pointermove', e => {
+    if (!draggingTitle) return;
+    const pZoom = parseFloat(getComputedStyle(root).getPropertyValue('--preview-zoom')) || 1;
+    const pxPerMm = (96 / 25.4) * pZoom;
+    const dxMm = (e.clientX - dragStartX) / pxPerMm;
+    const dyMm = (e.clientY - dragStartY) / pxPerMm;
+    const nextRight = Math.min(240, Math.max(0, startRightMm - dxMm));
+    const nextTop = Math.min(150, Math.max(0, startTopMm + dyMm));
+    titlePosRightRange.value = (Math.round(nextRight * 2) / 2).toFixed(1);
+    titlePosTopRange.value = (Math.round(nextTop * 2) / 2).toFixed(1);
+    updateStyles();
+  });
+  window.addEventListener('pointerup', () => {
+    if (!draggingTitle) return;
+    draggingTitle = false;
+    document.querySelectorAll('.col.doc-title.dragging').forEach(el => el.classList.remove('dragging'));
+    saveStateNow();
+    if (typeof pushHistory === 'function') pushHistory(true);
+  });
+
+</script>
+
+</body>
+</html>
