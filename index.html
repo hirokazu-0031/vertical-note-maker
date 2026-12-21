@@ -1209,18 +1209,26 @@
           </div>
           <div class="field">
             <div class="field-row">
-              <label for="allPagesAlignRange">全ページ（最後以外）</label>
-              <span class="val" id="allPagesAlignVal">右 (100%)</span>
+              <label for="firstPageAlignRange">1ページ目優先</label>
+              <span class="val" id="firstPageAlignVal">やや左 (25%)</span>
             </div>
-            <input id="allPagesAlignRange" type="range" min="0" max="100" step="1" value="100" list="alignTicks">
+            <input id="firstPageAlignRange" type="range" min="0" max="100" step="1" value="25" list="alignTicks">
+            <div class="tick-labels"><span>左</span><span>中央</span><span>右</span></div>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="allPagesAlignRange">全ページ（最初・最後以外）</label>
+              <span class="val" id="allPagesAlignVal">中央 (50%)</span>
+            </div>
+            <input id="allPagesAlignRange" type="range" min="0" max="100" step="1" value="50" list="alignTicks">
             <div class="tick-labels"><span>左</span><span>中央</span><span>右</span></div>
           </div>
           <div class="field">
             <div class="field-row">
               <label for="lastPageAlignRange">最後のページ優先</label>
-              <span class="val" id="lastPageAlignVal">右 (100%)</span>
+              <span class="val" id="lastPageAlignVal">中央 (50%)</span>
             </div>
-            <input id="lastPageAlignRange" type="range" min="0" max="100" step="1" value="100" list="alignTicks">
+            <input id="lastPageAlignRange" type="range" min="0" max="100" step="1" value="50" list="alignTicks">
             <div class="tick-labels"><span>左</span><span>中央</span><span>右</span></div>
           </div>
           <datalist id="alignTicks">
@@ -1628,6 +1636,8 @@
   const autoWrapSelect = document.getElementById('autoWrapSelect');
   const maxCharsRange = document.getElementById('maxCharsRange');
   const pageNumCheck = document.getElementById('pageNumCheck');
+  const firstPageAlignRange = document.getElementById('firstPageAlignRange');
+  const firstPageAlignVal = document.getElementById('firstPageAlignVal');
   const allPagesAlignRange = document.getElementById('allPagesAlignRange');
   const allPagesAlignVal = document.getElementById('allPagesAlignVal');
   const lastPageAlignRange = document.getElementById('lastPageAlignRange');
@@ -2047,13 +2057,15 @@
       return pct;
     }
 
+    const firstAlignPct = snapAlign(firstPageAlignRange, firstPageAlignVal);
     const allAlignPct = snapAlign(allPagesAlignRange, allPagesAlignVal);
     const lastAlignPct = snapAlign(lastPageAlignRange, lastPageAlignVal);
 
     const allContents = document.querySelectorAll('.content');
     allContents.forEach((el, idx) => {
+      const isFirst = (idx === 0);
       const isLast = (idx === allContents.length - 1);
-      const pct = isLast ? lastAlignPct : allAlignPct;
+      const pct = isFirst ? firstAlignPct : (isLast ? lastAlignPct : allAlignPct);
 
       el.style.justifyContent = 'flex-start';
       el.style.paddingRight = '0px';
@@ -2093,7 +2105,7 @@
   [
     titleShowSelect, titleModeSelect, titleTextInput, titleFontSelect, titleWeightSelect,
     titleSizeRange, titlePosRightRange, titlePosTopRange, titleIndentRange, titleGapRange,
-    fontSelect, weightSelect, sizeRange, gapRange, charRange, padYRange, padXRange, pageNumCheck, allPagesAlignRange, lastPageAlignRange,
+    fontSelect, weightSelect, sizeRange, gapRange, charRange, padYRange, padXRange, pageNumCheck, firstPageAlignRange, allPagesAlignRange, lastPageAlignRange,
     poemFontSelect, poemWeightSelect, poemSizeRange, poemCharRange,
     poemIndentRange, poemLineGapRange, poemGapBeforeRange, poemGapAfterRange,
     authorFontSelect, authorWeightSelect, authorSizeRange, authorCharRange, authorBottomRange
@@ -2148,10 +2160,11 @@
   // 歌物語プリセット
   document.getElementById('utamonogatariPresetBtn').addEventListener('click', () => {
     sourceText.value = SAMPLE_TEXT;
-    linesPerPageRange.value = 9;
+    linesPerPageRange.value = 10;
     autoWrapSelect.value = 'on';
     maxCharsRange.value = 50;
     pageNumCheck.value = 'block';
+    firstPageAlignRange.value = 50;
     allPagesAlignRange.value = 50;
     lastPageAlignRange.value = 100;
 
@@ -2161,7 +2174,7 @@
     titleFontSelect.value = '"HGSGyoshotai", "HG正楷書体-PRO", "Shippori Mincho", serif';
     titleWeightSelect.value = '700';
     titleSizeRange.value = 13;
-    titlePosRightRange.value = 13.5;
+    titlePosRightRange.value = 10;
     titlePosTopRange.value = 26;
     titleIndentRange.value = 0;
     titleGapRange.value = 0;
@@ -2199,6 +2212,7 @@
     autoWrapSelect.value = 'on';
     maxCharsRange.value = 28;
     pageNumCheck.value = 'block';
+    firstPageAlignRange.value = 100;
     allPagesAlignRange.value = 100;
     lastPageAlignRange.value = 100;
 
@@ -2245,8 +2259,9 @@
     autoWrapSelect.value = 'on';
     maxCharsRange.value = 28;
     pageNumCheck.value = 'block';
-    allPagesAlignRange.value = 100;
-    lastPageAlignRange.value = 100;
+    firstPageAlignRange.value = 25;
+    allPagesAlignRange.value = 50;
+    lastPageAlignRange.value = 50;
 
     titleShowSelect.value = 'block';
     titleModeSelect.value = 'free';
@@ -2301,7 +2316,7 @@
   const CONTROL_IDS = [
     'sourceText',
     'linesPerPageRange', 'autoWrapSelect', 'maxCharsRange', 'pageNumCheck',
-    'allPagesAlignRange', 'lastPageAlignRange',
+    'firstPageAlignRange', 'allPagesAlignRange', 'lastPageAlignRange',
     'titleShowSelect', 'titleModeSelect', 'titleTextInput', 'titleFontSelect', 'titleWeightSelect',
     'titleSizeRange', 'titlePosRightRange', 'titlePosTopRange', 'titleIndentRange', 'titleGapRange',
     'fontSelect', 'weightSelect', 'sizeRange', 'gapRange', 'charRange', 'padYRange', 'padXRange',
@@ -2505,10 +2520,12 @@
     el.addEventListener('change', saveStateNow);
   });
 
-  // Restore saved state on load (whether saved via the Save button or autosave)
+  // Restore saved state on load ONLY when autosave is ON (otherwise always open blank)
   try {
-    const saved = localStorage.getItem(STORAGE_KEY_STATE);
-    if (saved) applyState(JSON.parse(saved));
+    if (isAutosaveEnabled()) {
+      const saved = localStorage.getItem(STORAGE_KEY_STATE);
+      if (saved) applyState(JSON.parse(saved));
+    }
   } catch (e) {}
 
   // One-button Save
