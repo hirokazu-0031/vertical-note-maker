@@ -8,6 +8,4 @@ B5横の用紙に印刷できる、縦書きプリント作成ツールです。
 
 ## 公開サイト
 
-GitHub Pages を有効にすると、次のURLで公開できます。
-
 https://hirokazu-0031.github.io/vertical-note-maker/
